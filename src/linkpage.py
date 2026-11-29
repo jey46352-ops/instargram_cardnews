@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 POSTS = DOCS / "posts.json"
 PUBLISHED = ROOT / "data" / "published.json"
+STAYS = ROOT / "data" / "stays.json"   # 인스타에 올린 숙소 소개 (src/stay.py가 게시할 때 추가)
 
 
 def _e(s) -> str:
@@ -53,6 +54,9 @@ def build(posts: list[dict]) -> None:
     except Exception:
         published = set()
     posts = [p for p in posts if p["vol"] in published and any(it.get("url") for it in p.get("items", []))]
+    stays = json.loads(STAYS.read_text(encoding="utf-8")) if STAYS.exists() else []
+    stay_html = "".join(_stay_section(s) for s in stays)
+    stay_nav = "".join(f'<a class="st" href="#stay-{_e(s["id"])}">숙소 · {_e(s["region"])}</a>' for s in stays)
     sections = []
     for p in posts:
         rows = []
@@ -93,11 +97,32 @@ ol{{list-style:none;margin:0;padding:0}}li{{display:grid;grid-template-columns:4
 .vols{{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}}.vols a{{min-height:44px;display:flex;align-items:center;padding:0 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--fg);text-decoration:none;font-weight:700;font-size:14px}}
 section{{scroll-margin-top:12px}}
 .btn.off{{background:var(--line);color:var(--muted)}}
+.vols a.st{{border-color:#FF7A1A;color:#FF9A4D}}
+section.stay{{--accent:#FF7A1A}}.stay .name{{font-size:22px;margin:12px 0 4px}}.stay .sub{{color:var(--muted);font-size:14px;margin:0 0 4px}}
+.stay h3{{font-size:15px;margin:18px 0 6px}}.stay ul{{margin:0;padding-left:18px;color:#E0E0E0;font-size:14px;line-height:1.6}}
+.stay .btn{{justify-content:center;margin-top:20px;font-size:16px}}
 </style></head><body><main>
 <h1>{_e(handle)} 추천 링크</h1>
 <p class="note">게시물에 적힌 <b>Vol 번호</b>를 누르면 그 게시물의 상품으로 바로 이동해요. 상품 순서는 카드의 No. 번호와 같습니다.</p>
-<nav class="vols" aria-label="Vol 바로가기">{"".join(f'<a href="#vol-{p["vol"]:02d}">Vol.{p["vol"]:02d}</a>' for p in posts)}</nav>
+<nav class="vols" aria-label="바로가기">{stay_nav}{"".join(f'<a href="#vol-{p["vol"]:02d}">Vol.{p["vol"]:02d}</a>' for p in posts)}</nav>
 <p class="note">{DISCLOSURE}</p>
+{stay_html}
 {"".join(sections)}
 </main></body></html>"""
     (DOCS / "index.html").write_text(page, encoding="utf-8")
+
+
+def _stay_section(s: dict) -> str:
+    """숙소 소개 게시물 1곳: 이름 · 요금 · 놀거리 · 엄마 체크리스트 · 예약 링크."""
+    def ul(rows):
+        return "<ul>" + "".join(f"<li>{_e(r)}</li>" for r in rows) + "</ul>"
+
+    link = (f'<a class="btn" href="{_e(s["link"])}" target="_blank" rel="sponsored nofollow noopener">예약 링크 보기</a>'
+            if s.get("link") else "")
+    return (
+        f'<section class="stay" id="stay-{_e(s["id"])}"><header><span class="tag">아이랑 1박 2일 · {_e(s["region"])}</span>'
+        f'<span class="meta">{_e(s.get("date", ""))}</span></header>'
+        f'<h2 class="name">{_e(s["name"])}</h2><p class="sub">{_e(s.get("title", ""))}</p>'
+        f'<h3>💰 요금</h3>{ul(s.get("price", []))}<h3>🎮 놀거리</h3>{ul(s.get("play", []))}'
+        f'<h3>✅ 엄마 체크리스트</h3>{ul(s.get("checklist", []))}{link}</section>'
+    )

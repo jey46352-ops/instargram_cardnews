@@ -2,7 +2,8 @@
 
     python -m src.stay new haeundae       # stays/haeundae/ 에 입력 양식(stay.json) 만들기
     python -m src.stay render haeundae    # 카드 6장 + caption.txt / replies.txt / dm.txt 만들기
-    python -m src.stay post haeundae      # (확인 후) 인스타에 카드 6장 게시
+    python -m src.stay post haeundae      # (확인 후) 인스타에 카드 6장 게시 + 링크 페이지에 숙소 칸 추가
+    python -m src.stay link haeundae      # 링크 페이지 숙소 칸만 다시 만들기 (요금 바뀌었을 때 등)
 
 stays/<이름>/
     stay.json        입력: 숙소 정보, 카드 문구, 사진 파일 이름
@@ -316,9 +317,42 @@ def post(slug: str) -> None:
         finally:
             ctx.close()
     log(f"숙소 카드 {slug} 게시 완료")
+    link(slug)
+
+
+def link(slug: str) -> None:
+    """프로필 링크 페이지(docs/index.html)에 숙소 칸을 넣고 GitHub에 올립니다 (pages.yml이 배포)."""
+    import datetime as dt
+
+    from . import linkpage
+    from .web_upload import git, log
+
+    s = load(slug)
+    d = s["dm"]
+    entry = {"id": slug, "date": dt.date.today().isoformat(), "region": s["region"], "name": s["name"],
+             "title": f'{s["cover"]["title1"]} · {s["cover"]["title2"]}',
+             "price": d["price"], "play": d["play"], "checklist": d["checklist"],
+             "link": d["link"] if d["link"].startswith("http") else ""}
+    stays = json.loads(linkpage.STAYS.read_text(encoding="utf-8")) if linkpage.STAYS.exists() else []
+    old = next((x for x in stays if x["id"] == slug), None)
+    if old:
+        entry["date"] = old.get("date", entry["date"])   # 처음 올린 날짜 유지
+    stays = [entry] + [x for x in stays if x["id"] != slug]
+    linkpage.STAYS.write_text(json.dumps(stays, ensure_ascii=False, indent=2), encoding="utf-8")
+    linkpage.build(json.loads(linkpage.POSTS.read_text(encoding="utf-8")))
+    files = ["data/stays.json", "docs/index.html"]
+    git("add", *files)
+    r = git("commit", "-m", f"링크 페이지에 숙소 추가: {s['region']} ({slug})", "--", *files)
+    if r.returncode == 0:
+        git("pull", "--rebase", "--autostash", "origin", "main")
+        p = git("push", "origin", "main")
+        log("링크 페이지 숙소 칸 push " + ("완료" if p.returncode == 0 else f"실패: {p.stderr[-300:]}"))
+    else:
+        log("링크 페이지 변경 없음")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("new", "render", "post"):
+    cmds = {"new": new, "render": render, "post": post, "link": link}
+    if len(sys.argv) < 3 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
-    {"new": new, "render": render, "post": post}[sys.argv[1]](sys.argv[2])
+    cmds[sys.argv[1]](sys.argv[2])
