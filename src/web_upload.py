@@ -117,7 +117,16 @@ def open_post_dialog(page: Page) -> None:
             page.wait_for_timeout(3000)
         for _ in range(3):
             click_if_visible(page, rx("나중에 하기", "Not now", "Not Now"), 800)
-        page.locator('svg[aria-label="새로운 게시물"], svg[aria-label="New post"]').first.click()
+        page.keyboard.press("Escape")   # 알림·메시지 창 같은 떠 있는 요소 닫기
+        plus = page.locator('svg[aria-label="새로운 게시물"], svg[aria-label="New post"]').first
+        try:
+            plus.click(timeout=5000)
+        except Exception:
+            # 다른 요소가 버튼을 가리면 강제로 누르고, 그래도 안 되면 버튼을 직접 실행합니다.
+            try:
+                plus.click(force=True, timeout=5000)
+            except Exception:
+                plus.evaluate("el => (el.closest('a,[role=button],button') || el).click()")
         page.wait_for_timeout(1500)
         if multi.count() == 0:
             # 메뉴(게시물 / AI)가 뜨는 경우 '게시물' 선택.
