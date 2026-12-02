@@ -77,10 +77,10 @@ def caption(topic: dict, ad: bool = True) -> str:
     cat = topic["category"]
     handle = os.environ.get("IG_HANDLE") or render.DEFAULT_HANDLE
     title = f'{topic["sub"]} {topic["title1"]} {topic["title2"]} {EMOJI.get(cat, "")}'.rstrip()
-    # 2026-11-23 사용자 결정: 광고 Vol은 제목 바로 아래(미리보기에 보이는 자리)에 쿠팡 파트너스 고지 문장을 넣습니다.
+    # 2026-12-02 사용자 결정: 광고 Vol은 제목 다음 빈 줄 하나 띄우고 쿠팡 파트너스 고지 문장을 넣습니다.
     lines = [title]
     if ad:
-        lines.append(render.DISCLOSURE)
+        lines += ["", render.DISCLOSURE]
     lines += [
         f'저장해 두고 {SAVE_WHEN.get(cat, "필요할 때")} 꺼내 보세요 📌',
         "",
