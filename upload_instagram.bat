@@ -4,7 +4,7 @@ title 인스타그램 카드뉴스 업로드
 cd /d "%~dp0"
 python -m src.web_upload %*
 echo.
-echo 릴스 영상을 만들고, 가장 오래된 안 올린 릴스 2개를 게시합니다.
+echo 릴스 영상을 만들고, 안 올린 릴스 1개를 게시합니다 (나머지 1개는 12:30 작업).
 python -m src.reels make
 python -m src.reels daily
 echo.

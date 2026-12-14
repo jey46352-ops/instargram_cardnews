@@ -47,6 +47,7 @@ PAD = 0.3               # 나레이션 끝난 뒤 여유(초)
 NARRATION = False
 # 2026-12-14 사용자 결정: 피드를 빨리 따라잡도록 하루 2개. 다 따라잡으면 새 Vol이 하루 1개라 저절로 1개씩이 됨.
 DAILY_REELS = 2
+MIN_GAP_H = 3   # 같은 날 두 릴스 사이 최소 간격(시간). 12:30 작업과 20:00 작업이 하나씩 올림
 COVER_SEC, CARD_SEC, END_SEC = 2.5, 3.2, 2.5   # 나레이션 없을 때 장면 길이(초)
 ACCENT = {"여행": (255, 205, 40), "숙소": (247, 135, 178), "캠핑": (90, 200, 120)}
 
@@ -315,25 +316,29 @@ def main(argv: list[str]) -> None:
             log("게시할 릴스가 없습니다. 먼저 make 하세요.")
             return
         post_reel(vol)
-    elif cmd == "daily":         # 매일 20:00 작업용: 하루 DAILY_REELS개까지, 가장 오래된 안 올린 릴스부터 게시
-        today = datetime.now().strftime("%Y-%m-%d")
+    elif cmd == "daily":         # 12:30·20:00 작업용: 한 번에 1개, 하루 DAILY_REELS개까지, 앞 게시와 MIN_GAP_H시간 간격
+        now = datetime.now()
+        today = now.strftime("%Y-%m-%d")
         day_file = HOME / "reels_daily.txt"
-        d, _, n = (day_file.read_text(encoding="utf-8").strip().partition(" ") if day_file.exists() else ("", "", ""))
-        done = int(n or 1) if d == today else 0      # 예전 형식(날짜만)은 1개 올린 것으로 봄
-        while done < DAILY_REELS:
+        parts = day_file.read_text(encoding="utf-8").split() if day_file.exists() else []
+        done = int(parts[1]) if len(parts) > 1 and parts[0] == today else (1 if parts[:1] == [today] else 0)
+        last = datetime.fromisoformat(parts[2]) if len(parts) > 2 else None
+        if done >= DAILY_REELS:
+            log(f"오늘 릴스는 이미 {done}개 올렸습니다.")
+            return
+        if last and (now - last).total_seconds() < MIN_GAP_H * 3600:
+            log(f"직전 릴스({last:%H:%M})와 {MIN_GAP_H}시간이 안 지나서 이번엔 건너뜁니다.")
+            return
+        vol = next_to_post()
+        if vol is None:                              # 만들어 둔 릴스가 없으면 피드에 올린 Vol로 하나 만듦
+            v = next_to_make()
+            if v is None:
+                log("게시할 릴스가 없습니다 (피드를 다 따라잡음).")
+                return
+            make(v)
             vol = next_to_post()
-            if vol is None:                          # 만들어 둔 릴스가 떨어지면 피드에 올린 Vol로 하나 더 만듦
-                v = next_to_make()
-                if v is None:
-                    log("게시할 릴스가 없습니다 (피드를 다 따라잡음).")
-                    break
-                make(v)
-                continue
-            post_reel(vol)
-            done += 1
-            day_file.write_text(f"{today} {done}", encoding="utf-8")
-        else:
-            log(f"오늘 릴스 {done}개 게시 완료 (하루 최대 {DAILY_REELS}개).")
+        post_reel(vol)
+        day_file.write_text(f"{today} {done + 1} {datetime.now():%Y-%m-%dT%H:%M}", encoding="utf-8")
     elif cmd == "next":          # 배치 파일용: 다음에 올릴 Vol 번호만 출력
         v = next_to_post()
         print(v or "")
