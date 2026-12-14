@@ -43,6 +43,9 @@ VOICE, RATE = "ko-KR-SunHiNeural", "+25%"
 CARD_Y = 230            # 카드(1080x1350) 위쪽 위치. 아래쪽은 인스타 UI(캡션·버튼)가 덮으므로 위로 올림
 FADE = 0.22             # 장면 전환 시간(초)
 PAD = 0.3               # 나레이션 끝난 뒤 여유(초)
+# 2026-12-14 사용자 결정: 나레이션 없이 올림. 소리는 reels/bgm/ 의 배경음악만(없으면 무음).
+NARRATION = False
+COVER_SEC, CARD_SEC, END_SEC = 2.5, 3.2, 2.5   # 나레이션 없을 때 장면 길이(초)
 ACCENT = {"여행": (255, 205, 40), "숙소": (247, 135, 178), "캠핑": (90, 200, 120)}
 
 
@@ -147,9 +150,14 @@ def make(vol: int) -> Path:
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        voices = [tts_wav(t, tmp / f"v{i}.wav") for i, t in enumerate(lines)]
-        durs = [max(len(v) / SR + PAD, 2.2) for v in voices]
-        durs[0] += 0.3
+        if NARRATION:
+            voices = [tts_wav(t, tmp / f"v{i}.wav") for i, t in enumerate(lines)]
+            durs = [max(len(v) / SR + PAD, 2.2) for v in voices]
+            durs[0] += 0.3
+        else:   # 나레이션 없음: 장마다 읽을 시간만큼 고정 길이
+            voices = [np.zeros(0, dtype=np.float32) for _ in lines]
+            durs = [CARD_SEC] * len(lines)
+            durs[0], durs[-1] = COVER_SEC, END_SEC
         total = sum(durs)
 
         # 오디오: 장면 시작 0.15초 뒤부터 나레이션
@@ -165,7 +173,7 @@ def make(vol: int) -> Path:
             env = np.ones(n, dtype=np.float32)
             fade = int(1.5 * SR)
             env[-fade:] = np.linspace(1, 0, fade)
-            audio[:n] += bgm[:n] * 0.12 * env
+            audio[:n] += bgm[:n] * (0.12 if NARRATION else 0.6) * env
         audio = audio[: int(total * SR)]
         peak = np.abs(audio).max() or 1
         audio = audio / max(peak, 1.0) * 0.95
