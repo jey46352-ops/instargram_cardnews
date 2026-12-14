@@ -201,8 +201,7 @@ def make(vol: int) -> Path:
         if proc.wait() != 0:
             raise RuntimeError("ffmpeg 인코딩 실패")
 
-    cap_src = (card_dir / "caption.txt").read_text(encoding="utf-8")
-    (out_dir / "caption.txt").write_text(cap_src, encoding="utf-8")
+    (out_dir / "caption.txt").write_text(reel_caption(vol), encoding="utf-8")
     (out_dir / "script.txt").write_text("\n".join(lines), encoding="utf-8")
     cards[0].save(out_dir / "cover.jpg", quality=92)
     r = load_record()
@@ -225,12 +224,20 @@ def next_to_post() -> int | None:
     return queue[0] if queue else None
 
 
+def reel_caption(vol: int) -> str:
+    """카드 캡션을 바탕으로, 해시태그만 지금 규칙(5개)으로 맞춘 릴스 캡션."""
+    cap = (ROOT / "docs" / "cards" / f"vol-{vol:02d}" / "caption.txt").read_text(encoding="utf-8")
+    return cn.with_hashtags(cap, posts().get(vol, {}).get("category", ""))
+
+
 # ---------- 게시 ----------
 def post_reel(vol: int) -> None:
     from playwright.sync_api import sync_playwright
 
     d = OUT / f"vol-{vol:02d}"
-    mp4, cap = d / "reel.mp4", (d / "caption.txt").read_text(encoding="utf-8")
+    mp4 = d / "reel.mp4"
+    cap = reel_caption(vol)          # 예전에 만든 릴스도 게시할 때 최신 해시태그로
+    (d / "caption.txt").write_text(cap, encoding="utf-8")   # 릴스_게시.bat 미리보기와 맞춤
     if not mp4.exists():
         raise RuntimeError(f"영상이 없습니다: {mp4}")
     log(f"Vol.{vol:02d} 릴스 게시 시작")
