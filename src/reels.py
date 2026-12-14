@@ -313,6 +313,18 @@ def main(argv: list[str]) -> None:
             log("게시할 릴스가 없습니다. 먼저 make 하세요.")
             return
         post_reel(vol)
+    elif cmd == "daily":         # 매일 20:00 작업용: 하루 한 번만, 가장 오래된 안 올린 릴스 1개 게시
+        today = datetime.now().strftime("%Y-%m-%d")
+        day_file = HOME / "reels_daily.txt"
+        if day_file.exists() and day_file.read_text(encoding="utf-8").strip() == today:
+            log("오늘은 이미 릴스를 올렸습니다.")
+            return
+        vol = next_to_post()
+        if vol is None:
+            log("게시할 릴스가 없습니다.")
+            return
+        post_reel(vol)
+        day_file.write_text(today, encoding="utf-8")
     elif cmd == "next":          # 배치 파일용: 다음에 올릴 Vol 번호만 출력
         v = next_to_post()
         print(v or "")
